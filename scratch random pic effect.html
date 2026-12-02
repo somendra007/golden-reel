@@ -1,0 +1,536 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Golden Reel</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: big 16:9 stage on the left with a timecode transport under it, control rail on the right.
+   Stacks to one column on phones. Record mode hides everything except the canvas. */
+:root{
+  --bg:#14110b; --panel:#1c1810; --line:#352b1a; --field:#110e08;
+  --fg:#efe6d0; --mute:#a69c84; --accent:#e2b020; --accent-ink:#1a1405;
+  --display:'Anton',Impact,'Arial Narrow',sans-serif;
+  --body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 var(--body);
+  padding-block:20px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+.app{max-width:1320px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+@media (max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
+
+.stage{position:relative;background:#000;border-radius:4px;overflow:hidden;outline:1px solid var(--line)}
+canvas{display:block;width:100%;height:auto;max-width:100%;background:#000}
+.hint{
+  position:absolute;left:50%;bottom:4%;transform:translateX(-50%);
+  background:rgba(0,0,0,.72);color:#f3e9cc;padding:8px 14px;border-radius:3px;
+  font:500 13px/1.3 var(--mono);white-space:nowrap;
+}
+kbd{font:inherit;border:1px solid #6b5a30;border-radius:3px;padding:0 6px;margin:0 2px;color:var(--accent)}
+
+.transport{display:flex;align-items:center;gap:14px;margin-top:12px}
+.transport input[type=range]{flex:1;min-width:0}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+#time{font-size:13px;color:var(--mute);white-space:nowrap}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:20px;display:flex;flex-direction:column;gap:22px;min-width:0}
+.brand h1{margin:0;font:400 30px/1 var(--display);letter-spacing:.07em;text-transform:uppercase;color:var(--accent)}
+.brand p{margin:6px 0 0;color:var(--mute);font-size:13px}
+.sec{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sec>h2{margin:0;font:500 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:2px}
+.row label{color:var(--fg)}
+.row output{font:400 12px var(--mono);color:var(--accent);min-width:44px;text-align:right}
+.row input[type=range]{grid-column:1/-1}
+input[type=range]{width:100%;accent-color:var(--accent);margin:4px 0}
+input[type=text],select,input[type=number]{
+  width:100%;background:var(--field);color:var(--fg);border:1px solid var(--line);
+  border-radius:4px;padding:9px 10px;font:inherit;
+}
+input[type=text]{font-family:var(--display);letter-spacing:.12em;text-transform:uppercase;font-size:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two label{display:block;margin-bottom:4px;color:var(--mute);font-size:12px}
+button{
+  font:600 14px var(--body);border-radius:4px;padding:10px 16px;cursor:pointer;
+  border:1px solid var(--line);background:transparent;color:var(--fg);
+}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button:hover{filter:brightness(1.12)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+.drop{
+  border:1px dashed #6b5a30;border-radius:4px;padding:14px;text-align:center;color:var(--mute);cursor:pointer;
+}
+.drop.over{background:#2a2211;border-color:var(--accent);color:var(--fg)}
+.drop strong{color:var(--fg);font-weight:600}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px}
+.thumb{position:relative;width:64px;height:44px;border-radius:3px;overflow:hidden;border:1px solid var(--line)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb button{
+  position:absolute;top:0;right:0;padding:0;width:18px;height:18px;line-height:16px;font-size:13px;
+  background:rgba(0,0,0,.75);color:#fff;border:0;border-radius:0 0 0 3px;
+}
+.note{font-size:12px;color:var(--mute);margin:0}
+
+/* record mode */
+body.rec{padding:0;overflow:hidden}
+body.rec .panel,body.rec .transport{display:none}
+body.rec .app{display:block;max-width:none}
+body.rec .stage{position:fixed;inset:0;border-radius:0;outline:0;background:#000}
+body.rec canvas{position:absolute;inset:0;width:100%!important;height:100%!important;aspect-ratio:auto!important;object-fit:contain}
+</style>
+
+<div class="app" id="app">
+  <main>
+    <div class="stage" id="stage">
+      <canvas id="cv" width="1920" height="1080"></canvas>
+      <div class="hint mono" id="hint" hidden>Screen recorder start karo, phir <kbd>Space</kbd> dabao &middot; <kbd>Esc</kbd> band</div>
+    </div>
+    <div class="transport">
+      <button class="primary" id="play" type="button">Play</button>
+      <input type="range" id="scrub" min="0" max="1000" value="500" aria-label="Timeline">
+      <span id="time" class="mono">0:05.0 / 0:10.0</span>
+    </div>
+  </main>
+
+  <aside class="panel">
+    <div class="brand">
+      <h1>Golden Reel</h1>
+      <p>Purani documentary film wala intro. Image daalo, duration set karo, record karo.</p>
+    </div>
+
+    <section class="sec">
+      <h2>Images</h2>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Images chuno">
+        <strong>Image chuno</strong> ya yahan drag karo<br><span class="note">Ek ya zyada images. Zyada images = zyada alag shots.</span>
+      </div>
+      <input type="file" id="file" accept="image/*" multiple hidden>
+      <div class="thumbs" id="thumbs"></div>
+      <p class="note" id="sampleNote">Abhi sample image dikh rahi hai. Apni image upload karo.</p>
+    </section>
+
+    <section class="sec">
+      <h2>Title</h2>
+      <input type="text" id="text" value="YOUR TITLE" maxlength="24" aria-label="Title text" placeholder="Khali = title nahi">
+      <p class="note">Khali chhodo to sirf image wala effect chalega.</p>
+    </section>
+
+    <section class="sec">
+      <h2>Timing</h2>
+      <div class="row"><label for="dur">Total duration</label><output id="durV">10 s</output>
+        <input type="range" id="dur" min="4" max="30" step="0.5" value="10"></div>
+      <div class="row"><label for="cut">Har shot ki length</label><output id="cutV">0.45 s</output>
+        <input type="range" id="cut" min="0.2" max="1.5" step="0.05" value="0.45"></div>
+    </section>
+
+    <section class="sec">
+      <h2>Look</h2>
+      <div class="row"><label for="tilt">Tilt</label><output id="tiltV">1.0</output>
+        <input type="range" id="tilt" min="0" max="2" step="0.1" value="1"></div>
+      <div class="row"><label for="grain">Film grain</label><output id="grainV">1.0</output>
+        <input type="range" id="grain" min="0" max="2" step="0.1" value="1"></div>
+      <div class="row"><label for="dust">Dust &amp; scratches</label><output id="dustV">1.0</output>
+        <input type="range" id="dust" min="0" max="2" step="0.1" value="1"></div>
+    </section>
+
+    <section class="sec">
+      <h2>Output</h2>
+      <div class="two">
+        <div><label for="fmt">Format</label>
+          <select id="fmt"><option>16:9</option><option>9:16</option><option>1:1</option></select></div>
+        <div><label for="q">Quality</label>
+          <select id="q"><option value="1920">1080p</option><option value="1280">720p (smooth)</option></select></div>
+      </div>
+      <div><label for="delay" style="color:var(--mute);font-size:12px">Space dabane ke baad start delay (sec)</label>
+        <input type="number" id="delay" min="0" max="10" step="0.5" value="0"></div>
+    </section>
+
+    <div class="btns">
+      <button class="primary" id="rec" type="button">Record mode</button>
+      <button id="restart" type="button">Restart</button>
+    </div>
+    <p class="note">Record mode me sirf video dikhegi. Apna screen recorder on karo, <kbd>Space</kbd> dabao, effect khatam hone tak record karo.</p>
+  </aside>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  const mk = () => { const c = document.createElement('canvas'); return [c, c.getContext('2d')]; };
+  const [gc, gx] = mk(), [tm, tx] = mk(), [lm, lmx] = mk(), [lf, lfx] = mk();
+
+  const S = { D: 10, cut: .45, tilt: 1, grain: 1, dust: 1, text: 'YOUR TITLE', fmt: '16:9', q: 1920, delay: 0 };
+  let W = 1920, H = 1080;
+  let userItems = [], sample = null;
+  let tNow = 5, playing = false, startTs = 0, dirty = true, recMode = false, usedFs = false, layout = null;
+  let delayTimer = 0;
+
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+  const lerp = (a, b, k) => a + (b - a) * k;
+  function rng(seed) {
+    let a = seed | 0;
+    return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  const items = () => userItems.length ? userItems : [sample];
+
+  /* ---------- procedural textures ---------- */
+  function noiseCanvas(size, seed, spread) {
+    const [c, g] = mk(); c.width = c.height = size;
+    const id = g.createImageData(size, size), r = rng(seed);
+    for (let i = 0; i < id.data.length; i += 4) {
+      const v = 128 + (r() - .5) * 2 * spread;
+      id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255;
+    }
+    g.putImageData(id, 0, 0); return c;
+  }
+  const grainTiles = [1, 2, 3, 4].map(i => noiseCanvas(1024, i * 77, 128));
+  const paperTex = (() => {
+    const [c, g] = mk(); c.width = c.height = 1024; const r = rng(4242);
+    g.fillStyle = 'rgb(222,222,222)'; g.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 90; i++) {
+      const x = r() * 1024, y = r() * 1024, rad = 40 + r() * 220, v = 120 + r() * 135;
+      const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+      gr.addColorStop(0, `rgba(${v},${v},${v},.28)`); gr.addColorStop(1, `rgba(${v},${v},${v},0)`);
+      g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    g.globalAlpha = .18; g.drawImage(noiseCanvas(1024, 99, 90), 0, 0); g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(90,90,90,.25)';
+    for (let i = 0; i < 140; i++) {
+      const x = r() * 1024, y = r() * 1024, a = r() * 6.28, l = 6 + r() * 26;
+      g.lineWidth = .6 + r(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+    }
+    return c;
+  })();
+
+  function makeSample() {
+    const [c, g] = mk(); c.width = 1600; c.height = 1000; const r = rng(2026);
+    const sky = g.createLinearGradient(0, 0, 0, 1000);
+    sky.addColorStop(0, '#24365e'); sky.addColorStop(.45, '#c76a3c'); sky.addColorStop(.7, '#f4b861'); sky.addColorStop(1, '#2a2020');
+    g.fillStyle = sky; g.fillRect(0, 0, 1600, 1000);
+    const sun = g.createRadialGradient(1100, 640, 0, 1100, 640, 260);
+    sun.addColorStop(0, 'rgba(255,240,190,.95)'); sun.addColorStop(1, 'rgba(255,200,120,0)');
+    g.fillStyle = sun; g.fillRect(0, 300, 1600, 700);
+    [['#6a4a4a', 380, 150], ['#4a3438', 300, 120], ['#241a20', 220, 90]].forEach(([col, maxH, maxW], li) => {
+      let x = -20;
+      while (x < 1620) {
+        const w = 50 + r() * maxW, h = 90 + r() * maxH;
+        g.fillStyle = col; g.fillRect(x, 820 - h, w, h + 200);
+        if (li === 2) for (let wy = 820 - h + 14; wy < 810; wy += 22) for (let wx = x + 8; wx < x + w - 10; wx += 16)
+          if (r() > .55) { g.fillStyle = 'rgba(255,214,120,.85)'; g.fillRect(wx, wy, 6, 10); }
+        x += w + 4;
+      }
+    });
+    g.fillStyle = '#1a1318'; g.beginPath(); g.moveTo(500, 820); g.lineTo(520, 330); g.lineTo(530, 250); g.lineTo(540, 330); g.lineTo(560, 820); g.fill();
+    const wt = g.createLinearGradient(0, 820, 0, 1000); wt.addColorStop(0, '#5a3a30'); wt.addColorStop(1, '#161014');
+    g.fillStyle = wt; g.fillRect(0, 820, 1600, 180);
+    return { src: c, w: 1600, h: 1000, thumb: c.toDataURL('image/jpeg', .5) };
+  }
+  sample = makeSample();
+
+  /* ---------- sizing & text layout ---------- */
+  function setSize() {
+    const L = S.q;
+    if (S.fmt === '16:9') { W = L; H = Math.round(L * 9 / 16); }
+    else if (S.fmt === '9:16') { H = L; W = Math.round(L * 9 / 16); }
+    else { W = H = Math.round(L * 9 / 16); }
+    [cv, gc, tm, lm, lf].forEach(c => { c.width = W; c.height = H; });
+    cv.style.aspectRatio = W + '/' + H;
+    buildLayout(); dirty = true;
+  }
+  const FAM = 'Anton,"Bebas Neue",Impact,"Arial Narrow",sans-serif';
+  function buildLayout() {
+    const txt = S.text.toUpperCase().trim();
+    if (!txt) { layout = null; return; }
+    tx.font = `100px ${FAM}`;
+    const chars = [...txt], w100 = chars.map(ch => tx.measureText(ch).width);
+    const sum = w100.reduce((a, b) => a + b, 0) / 100 + (chars.length - 1) * .38;
+    let fs = (W * (W > H ? .55 : .8)) / sum; fs = Math.min(fs, H * .3);
+    tx.font = `${fs}px ${FAM}`;
+    const capH = tx.measureText('H').actualBoundingBoxAscent || fs * .75;
+    layout = { chars, fs, capH, w: chars.map(ch => tx.measureText(ch).width) };
+  }
+
+  /* ---------- photo layer ---------- */
+  function transformFor(seg, n) {
+    const r = rng(seg * 9973 + 17), dir = r() < .5 ? -1 : 1;
+    return {
+      tilt: (3 + r() * 8) * dir * S.tilt, spin: (r() - .5) * 3 * S.tilt,
+      z0: n > 1 ? 1.1 + r() * .2 : 1.12 + r() * .7, dz: .1 + r() * .16,
+      dx0: r() * 2 - 1, dx1: r() * 2 - 1, dy0: r() * 2 - 1, dy1: r() * 2 - 1,
+      streak: r() < .3
+    };
+  }
+  function drawCover(g, item, tr, u, offY) {
+    const zoom = tr.z0 + tr.dz * u, rot = (tr.tilt + tr.spin * u) * Math.PI / 180;
+    const k = Math.abs(Math.cos(rot)) + Math.abs(Math.sin(rot)) * Math.max(W / H, H / W);
+    const s = Math.max(W / item.w, H / item.h) * k * zoom;
+    const ms = (tr.z0 - 1) * .4;
+    const dx = lerp(tr.dx0, tr.dx1, u) * ms * W, dy = lerp(tr.dy0, tr.dy1, u) * ms * H;
+    g.save(); g.translate(W / 2 + dx, H / 2 + dy + offY); g.rotate(rot); g.scale(s, s);
+    g.drawImage(item.src, -item.w / 2, -item.h / 2); g.restore();
+  }
+  function grade(g) {
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'saturation'; g.fillStyle = 'rgba(128,128,128,.38)'; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'soft-light'; g.globalAlpha = .55; g.drawImage(gc, 0, 0); g.globalAlpha = 1;
+    g.globalCompositeOperation = 'multiply';
+    const lg = g.createLinearGradient(0, 0, 0, H);
+    lg.addColorStop(0, 'rgb(255,176,70)'); lg.addColorStop(.5, 'rgb(236,204,96)'); lg.addColorStop(1, 'rgb(200,196,104)');
+    g.fillStyle = lg; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'screen'; g.fillStyle = 'rgb(34,26,4)'; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'soft-light';
+    const rg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .2, W / 2, H / 2, Math.hypot(W, H) * .6);
+    rg.addColorStop(0, 'rgba(30,120,80,0)'); rg.addColorStop(1, 'rgba(30,120,80,.55)');
+    g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'source-over';
+  }
+  function segInfo(t, cs, ce) {
+    const n = items().length, span = ce - cs, nseg = Math.max(1, Math.round(span / S.cut)), len = span / nseg;
+    const x = Math.max(0, t - cs), seg = Math.min(nseg - 1, Math.floor(x / len));
+    const u = t >= ce ? 1 : clamp((x - seg * len) / len);
+    return { n, seg, u, nseg };
+  }
+  function drawPhotoLayer(t, cs, ce) {
+    const { n, seg, u } = segInfo(t, cs, ce), its = items();
+    const item = its[seg % n], tr = transformFor(seg, n);
+    gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalAlpha = 1; gx.globalCompositeOperation = 'source-over';
+    gx.fillStyle = '#000'; gx.fillRect(0, 0, W, H);
+    const streak = (tr.streak && t < ce && u < .4) ? Math.pow(1 - u / .4, 2) : 0;
+    const passes = streak > .02 ? 9 : 1;
+    for (let i = 0; i < passes; i++) {
+      gx.globalAlpha = 1 / (i + 1);
+      drawCover(gx, item, tr, u, passes > 1 ? (i / (passes - 1) - .5) * streak * H * .5 : 0);
+    }
+    gx.globalAlpha = 1; grade(gx);
+    if (seg > 0 && u < .12 && t < ce) {
+      gx.globalCompositeOperation = 'lighter'; gx.fillStyle = `rgba(255,220,140,${.35 * (1 - u / .12)})`;
+      gx.fillRect(0, 0, W, H); gx.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  /* ---------- title ---------- */
+  function drawText(t) {
+    if (!layout) return;
+    const D = S.D, L = layout, n = L.chars.length, ts = D * .44;
+    if (t < ts) return;
+    const sol = smooth((t - D * .56) / (D * .10));
+    const trk = (.38 - .07 * smooth((t - D * .6) / (D * .4))) * L.fs;
+    const total = L.w.reduce((a, b) => a + b, 0) + (n - 1) * trk;
+    let x = (W - total) / 2; const xs = [];
+    L.w.forEach(w => { xs.push(x); x += w + trk; });
+    tx.setTransform(1, 0, 0, 1, 0, 0); tx.clearRect(0, 0, W, H);
+    tx.font = `${L.fs}px ${FAM}`; tx.fillStyle = '#fff'; tx.textBaseline = 'alphabetic';
+    const base = H / 2 + L.capH / 2;
+    L.chars.forEach((ch, i) => { if (ch !== ' ') tx.fillText(ch, xs[i], base); });
+    ctx.globalCompositeOperation = 'source-over';
+    if (sol >= 1) { ctx.drawImage(tm, 0, 0); return; }
+
+    const fr = Math.floor(t * 24), stagger = Math.min(.09, D * .12 / n), rd = clamp(D * .04, .25, .6);
+    const y0 = Math.floor(H / 2 - L.capH / 2 - L.fs * .15), hh = Math.ceil(L.capH + L.fs * .3), K = 6;
+    lmx.setTransform(1, 0, 0, 1, 0, 0); lmx.clearRect(0, 0, W, H);
+    L.chars.forEach((ch, i) => {
+      if (ch === ' ') return;
+      for (let j = 0; j < K; j++) {
+        const r = rng(i * 131 + j * 17 + 5);
+        const tr0 = ts + i * stagger + r() * rd * .8;
+        if (t < tr0) continue;
+        const loc = clamp((t - tr0) / rd), e = 1 - Math.pow(1 - loc, 3);
+        if (loc < 1 && (fr + i * 3 + j) % 4 === 0) continue;
+        const jr = rng(fr * 7 + i * 13 + j)();
+        const dy = (1 - e) * (r() - .5) * 2 * L.fs * .6 + (jr > .86 ? (jr - .93) * 14 * L.fs * .08 : 0) * (1 - sol);
+        const sx = Math.floor(xs[i] + j * L.w[i] / K), ex = Math.floor(xs[i] + (j + 1) * L.w[i] / K);
+        lmx.drawImage(tm, sx, y0, ex - sx + 1, hh, sx, y0 + dy, ex - sx + 1, hh);
+      }
+    });
+    lfx.setTransform(1, 0, 0, 1, 0, 0); lfx.globalCompositeOperation = 'source-over'; lfx.clearRect(0, 0, W, H);
+    lfx.drawImage(lm, 0, 0);
+    const its = items(), k = Math.floor(t / S.cut);
+    lfx.globalCompositeOperation = 'source-in';
+    drawCover(lfx, its[(k + 1) % its.length], transformFor(k + 40, its.length), .5, 0);
+    lfx.globalCompositeOperation = 'source-atop'; lfx.fillStyle = 'rgba(60,110,230,.55)'; lfx.fillRect(0, 0, W, H);
+    lfx.globalCompositeOperation = 'source-over';
+    if (sol < 1) { ctx.globalAlpha = 1 - sol; ctx.drawImage(lf, 0, 0); }
+    if (sol > 0) { ctx.globalAlpha = sol; ctx.drawImage(lm, 0, 0); }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------- film overlays ---------- */
+  function tileDraw(img, ox, oy) {
+    for (let y = oy; y < H; y += 1024) for (let x = ox; x < W; x += 1024) ctx.drawImage(img, x, y);
+  }
+  function dustLayer(t) {
+    if (S.dust <= 0) return;
+    const f = Math.floor(t * 10), r = rng(f * 31 + 7), s = W / 1920;
+    ctx.globalCompositeOperation = 'source-over';
+    const n = Math.round(10 * S.dust);
+    for (let i = 0; i < n; i++) {
+      const x = r() * W, y = r() * H, sz = (1 + r() * 4) * s;
+      ctx.fillStyle = `rgba(25,14,0,${.35 + r() * .5})`;
+      ctx.beginPath(); ctx.ellipse(x, y, sz, sz * (.6 + r() * .8), r() * 3, 0, 6.3); ctx.fill();
+    }
+    const r2 = rng(Math.floor(t * 2) * 53 + 3);
+    for (let i = 0; i < Math.round(4 * S.dust); i++) {
+      const x = r2() * W, y = r2() * H, sz = (4 + r2() * 9) * s;
+      ctx.fillStyle = 'rgba(30,16,0,.38)'; ctx.beginPath(); ctx.ellipse(x, y, sz, sz * .8, r2() * 3, 0, 6.3); ctx.fill();
+    }
+    if (r() < .25 * S.dust) {
+      ctx.strokeStyle = 'rgba(20,10,0,.55)'; ctx.lineWidth = Math.max(1, s);
+      const x = r() * W, y = r() * H; ctx.beginPath(); ctx.moveTo(x, y);
+      ctx.bezierCurveTo(x + r() * 60 * s, y + r() * 40 * s, x - r() * 50 * s, y + r() * 80 * s, x + (r() - .5) * 90 * s, y + r() * 120 * s); ctx.stroke();
+    }
+    if (r() < .08 * S.dust) { ctx.fillStyle = 'rgba(255,240,200,.25)'; ctx.fillRect(r() * W, 0, 1.2 * s, H); }
+  }
+
+  /* ---------- frame ---------- */
+  function render(t) {
+    const D = S.D, fr12 = Math.floor(t * 12);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    const kEnd = smooth((t - D * .5) / (D * .2));
+    ctx.fillStyle = `rgb(${Math.round(lerp(172, 228, kEnd))},${Math.round(lerp(134, 177, kEnd))},${Math.round(lerp(36, 30, kEnd))})`;
+    ctx.fillRect(0, 0, W, H);
+    const cs = Math.min(.35, D * .03), ce = D * .66, fogS = D * .56, fogE = D * .72;
+    let pa = 1;
+    if (t > fogS) { pa = lerp(1, .07, smooth((t - fogS) / (fogE - fogS))); if (t > fogE) pa = .07 * (1 - .5 * clamp((t - fogE) / (D - fogE))); }
+    if (t >= cs) { drawPhotoLayer(t, cs, ce); ctx.globalAlpha = pa; ctx.drawImage(gc, 0, 0); ctx.globalAlpha = 1; }
+
+    const wr = rng(fr12 * 5 + 1), jx = (wr() - .5) * 6, jy = (wr() - .5) * 6, ps = Math.max(W, H) * 1.03;
+    ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = .5;
+    ctx.drawImage(paperTex, -8 + jx, -8 + jy, ps, ps); ctx.globalAlpha = 1;
+
+    ctx.globalCompositeOperation = 'source-over';
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .28, W / 2, H / 2, Math.hypot(W, H) * .55);
+    vg.addColorStop(0, 'rgba(40,22,0,0)'); vg.addColorStop(1, `rgba(40,22,0,${.55 + .1 * kEnd})`);
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+
+    drawText(t);
+
+    if (S.grain > 0) {
+      const gr = rng(Math.floor(t * 24) * 11 + 5);
+      ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = clamp(.2 * S.grain, 0, .6);
+      tileDraw(grainTiles[Math.floor(gr() * 4)], -Math.floor(gr() * 1024), -Math.floor(gr() * 1024));
+      ctx.globalAlpha = 1;
+    }
+    dustLayer(t);
+    const fl = (rng(Math.floor(t * 24) * 13 + 1)() - .5) * .08;
+    if (fl > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,210,110,${fl * .6})`; }
+    else { ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = `rgba(30,15,0,${-fl * .9})`; }
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
+    updateTime();
+  }
+
+  /* ---------- transport ---------- */
+  const fmtT = s => { const m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(1).padStart(4, '0')}`; };
+  function updateTime() {
+    $('time').textContent = `${fmtT(tNow)} / ${fmtT(S.D)}`;
+    $('scrub').value = Math.round(tNow / S.D * 1000);
+  }
+  function play() {
+    if (tNow >= S.D - .01) tNow = 0;
+    playing = true; startTs = performance.now() - tNow * 1000; $('play').textContent = 'Pause';
+  }
+  function pause() { playing = false; $('play').textContent = 'Play'; }
+  function tick(ts) {
+    if (playing) {
+      tNow = (ts - startTs) / 1000;
+      if (tNow >= S.D) { tNow = S.D; pause(); }
+      render(tNow);
+    } else if (dirty) render(tNow);
+    dirty = false;
+    requestAnimationFrame(tick);
+  }
+
+  /* ---------- images ---------- */
+  function addFile(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight));
+      const [c, g] = mk(); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      g.drawImage(im, 0, 0, c.width, c.height);
+      userItems.push({ src: c, w: c.width, h: c.height, thumb: url });
+      renderThumbs(); dirty = true;
+    };
+    im.src = url;
+  }
+  function renderThumbs() {
+    const box = $('thumbs'); box.textContent = '';
+    userItems.forEach((it, i) => {
+      const d = document.createElement('div'); d.className = 'thumb';
+      const im = document.createElement('img'); im.src = it.thumb; im.alt = '';
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = '×'; b.setAttribute('aria-label', 'Image hatao');
+      b.onclick = () => { userItems.splice(i, 1); renderThumbs(); dirty = true; };
+      d.append(im, b); box.append(d);
+    });
+    $('sampleNote').hidden = userItems.length > 0;
+  }
+  const drop = $('drop');
+  drop.onclick = () => $('file').click();
+  drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+  $('file').onchange = e => { [...e.target.files].forEach(addFile); e.target.value = ''; };
+  ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  document.addEventListener('drop', e => { [...(e.dataTransfer?.files || [])].forEach(addFile); });
+
+  /* ---------- controls ---------- */
+  const bindRange = (id, key, fmt, after) => {
+    const el = $(id), out = $(id + 'V');
+    const apply = () => { S[key] = parseFloat(el.value); out.textContent = fmt(S[key]); if (after) after(); dirty = true; };
+    el.addEventListener('input', apply); apply();
+  };
+  bindRange('dur', 'D', v => v + ' s', () => { /* keep tNow in range */ tNow = Math.min(tNow, S.D); });
+  bindRange('cut', 'cut', v => v.toFixed(2) + ' s');
+  bindRange('tilt', 'tilt', v => v.toFixed(1));
+  bindRange('grain', 'grain', v => v.toFixed(1));
+  bindRange('dust', 'dust', v => v.toFixed(1));
+  $('text').addEventListener('input', e => { S.text = e.target.value; buildLayout(); dirty = true; });
+  $('fmt').addEventListener('change', e => { S.fmt = e.target.value; setSize(); });
+  $('q').addEventListener('change', e => { S.q = parseInt(e.target.value, 10); setSize(); });
+  $('delay').addEventListener('input', e => { S.delay = clamp(parseFloat(e.target.value) || 0, 0, 10); });
+  $('play').onclick = () => playing ? pause() : play();
+  $('restart').onclick = () => { pause(); tNow = 0; dirty = true; play(); };
+  $('scrub').addEventListener('input', e => { pause(); tNow = e.target.value / 1000 * S.D; dirty = true; });
+
+  /* ---------- record mode ---------- */
+  function enterRec() {
+    pause(); recMode = true; tNow = 0; dirty = true;
+    document.body.classList.add('rec'); $('hint').hidden = false;
+    usedFs = false;
+    const st = $('stage');
+    if (st.requestFullscreen) st.requestFullscreen().then(() => { usedFs = true; }).catch(() => {});
+  }
+  function exitRec() {
+    recMode = false; clearTimeout(delayTimer); pause(); $('hint').hidden = true;
+    document.body.classList.remove('rec'); tNow = S.D * .5; dirty = true;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  function recStart() {
+    clearTimeout(delayTimer); pause(); tNow = 0; dirty = true; $('hint').hidden = true;
+    delayTimer = setTimeout(play, S.delay * 1000);
+  }
+  $('rec').onclick = enterRec;
+  document.addEventListener('keydown', e => {
+    if (!recMode) return;
+    if (e.code === 'Space') { e.preventDefault(); recStart(); }
+    if (e.key === 'Escape') exitRec();
+  });
+  $('stage').addEventListener('click', () => { if (recMode) recStart(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && recMode && usedFs) exitRec(); });
+
+  if (document.fonts && document.fonts.load) document.fonts.load('100px Anton').then(() => { buildLayout(); dirty = true; });
+  renderThumbs(); setSize();
+  window.goldenReel = { seek: t => { pause(); tNow = t; render(t); }, S };
+  requestAnimationFrame(tick);
+})();
+</script>
+
+</body></html>
